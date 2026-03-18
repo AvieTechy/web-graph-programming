@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Canvas + Video Edge Detection</title>
+    <style>
+        :root {
+            --bg: #f4f7fb;
+            --card: #ffffff;
+            --text: #152238;
+            --muted: #5b677a;
+            --accent: #0f766e;
+            --border: #d7dee8;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+            color: var(--text);
+            background:
+                radial-gradient(circle at 20% 20%, #e5f4ff 0%, transparent 40%),
+                radial-gradient(circle at 80% 0%, #e0fff0 0%, transparent 45%),
+                var(--bg);
+            padding: 24px;
+        }
+
+        .wrapper {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            margin: 0 0 8px;
+            font-size: 1.6rem;
+        }
+
+        p {
+            margin: 0 0 20px;
+            color: var(--muted);
+        }
+
+        .toolbar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
+        }
+
+        .upload-btn {
+            background: var(--accent);
+            color: #fff;
+            border: 0;
+            border-radius: 8px;
+            padding: 10px 14px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .upload-btn:hover {
+            filter: brightness(0.95);
+        }
+
+        #videoUpload {
+            display: none;
+        }
+
+        .file-name {
+            color: var(--muted);
+            font-size: 0.92rem;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(280px, 1fr));
+            gap: 16px;
+        }
+
+        .panel {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 12px;
+            box-shadow: 0 8px 24px rgba(10, 20, 40, 0.08);
+        }
+
+        .label {
+            display: inline-block;
+            margin-bottom: 8px;
+            color: var(--accent);
+            font-weight: 600;
+            font-size: 0.95rem;
+        }
+
+        video,
+        canvas {
+            width: 100%;
+            display: block;
+            border-radius: 8px;
+            background: #111;
+        }
+
+        .hint {
+            margin-top: 10px;
+            font-size: 0.92rem;
+            color: var(--muted);
+        }
+
+        @media (max-width: 800px) {
+            .grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="wrapper">
+        <h1>Demo HTML5 Canvas + Video</h1>
+        <p>Video đang phát đến đâu, canvas sẽ hiển thị ảnh biên cạnh của frame tương ứng.</p>
+
+        <div class="toolbar">
+            <button id="uploadBtn" class="upload-btn" type="button">Upload Video</button>
+            <input id="videoUpload" type="file" accept="video/*">
+            <span id="fileName" class="file-name">Chưa chọn video</span>
+        </div>
+
+        <div class="grid">
+            <section class="panel">
+                <span class="label">Video</span>
+                <video id="sourceVideo" controls preload="metadata" crossorigin="anonymous">
+                    Trình duyệt của bạn không hỗ trợ thẻ video.
+                </video>
+            </section>
+
+            <section class="panel">
+                <span class="label">Canvas (Edge Detection)</span>
+                <canvas id="edgeCanvas" width="640" height="360"></canvas>
+            </section>
+        </div>
+
+        <p class="hint">Bấm Upload Video để chọn bất kỳ file video nào từ máy của bạn.</p>
+    </div>
+
+    <script>
+        (function () {
+            var video = document.getElementById("sourceVideo");
+            var edgeCanvas = document.getElementById("edgeCanvas");
+            var edgeCtx = edgeCanvas.getContext("2d", { willReadFrequently: true });
+            var uploadBtn = document.getElementById("uploadBtn");
+            var videoUpload = document.getElementById("videoUpload");
+            var fileName = document.getElementById("fileName");
+
+            var bufferCanvas = document.createElement("canvas");
+            var bufferCtx = bufferCanvas.getContext("2d", { willReadFrequently: true });
+            var rafId = null;
+            var currentVideoUrl = null;
+
+            function syncSize() {
+                var width = video.videoWidth || 640;
+                var height = video.videoHeight || 360;
+
+                edgeCanvas.width = width;
+                edgeCanvas.height = height;
+
+                bufferCanvas.width = width;
+                bufferCanvas.height = height;
+            }
+
+            function drawEdges() {
+                if (video.paused || video.ended) {
+                    rafId = null;
+                    return;
+                }
+
+                var width = bufferCanvas.width;
+                var height = bufferCanvas.height;
+
+                bufferCtx.drawImage(video, 0, 0, width, height);
+                var image = bufferCtx.getImageData(0, 0, width, height);
+                var src = image.data;
+                var output = edgeCtx.createImageData(width, height);
+                var out = output.data;
+
+                for (var y = 1; y < height - 1; y++) {
+                    for (var x = 1; x < width - 1; x++) {
+                        var i = (y * width + x) * 4;
+
+                        var left = i - 4;
+                        var right = i + 4;
+                        var top = i - width * 4;
+                        var bottom = i + width * 4;
+
+                        var gx =
+                            Math.abs(src[right] - src[left]) +
+                            Math.abs(src[right + 1] - src[left + 1]) +
+                            Math.abs(src[right + 2] - src[left + 2]);
+
+                        var gy =
+                            Math.abs(src[bottom] - src[top]) +
+                            Math.abs(src[bottom + 1] - src[top + 1]) +
+                            Math.abs(src[bottom + 2] - src[top + 2]);
+
+                        var magnitude = Math.min(255, (gx + gy) / 3);
+
+                        out[i] = magnitude;
+                        out[i + 1] = magnitude;
+                        out[i + 2] = magnitude;
+                        out[i + 3] = 255;
+                    }
+                }
+
+                edgeCtx.putImageData(output, 0, 0);
+                rafId = requestAnimationFrame(drawEdges);
+            }
+
+            video.addEventListener("loadedmetadata", syncSize);
+
+            video.addEventListener("play", function () {
+                syncSize();
+                if (!rafId) {
+                    rafId = requestAnimationFrame(drawEdges);
+                }
+            });
+
+            video.addEventListener("pause", function () {
+                if (rafId) {
+                    cancelAnimationFrame(rafId);
+                    rafId = null;
+                }
+            });
+
+            video.addEventListener("ended", function () {
+                if (rafId) {
+                    cancelAnimationFrame(rafId);
+                    rafId = null;
+                }
+            });
+
+            uploadBtn.addEventListener("click", function () {
+                videoUpload.click();
+            });
+
+            videoUpload.addEventListener("change", function (event) {
+                var file = event.target.files && event.target.files[0];
+                if (!file) {
+                    return;
+                }
+
+                if (currentVideoUrl) {
+                    URL.revokeObjectURL(currentVideoUrl);
+                }
+
+                currentVideoUrl = URL.createObjectURL(file);
+                fileName.textContent = file.name;
+                video.src = currentVideoUrl;
+                video.load();
+                video.play();
+            });
+        })();
+    </script>
+</body>
+</html>
